@@ -1,4 +1,3 @@
-
 // ---------- CONFIG: substitui pelos dados reais ----------
 const CONFIG = {
     whatsappNumber: "2389999999", // TODO: substitui pelo número de WhatsApp do Jordane (formato: código do país + número, sem + nem espaços)
@@ -53,16 +52,53 @@ document.querySelectorAll('.servico-card').forEach((card, i) => {
     card.style.backgroundImage = `url(${IMAGE_LIST[i] || IMAGE_LIST[0]})`;
 });
 
+// Gera a imagem de capa (poster) automaticamente a partir do próprio vídeo do Cloudinary,
+// assim a pessoa nunca vê um quadrado preto enquanto o vídeo carrega.
+function posterFromCloudinary(url) {
+    return url.replace('/upload/', '/upload/so_0/').replace(/\.mp4$/i, '.jpg');
+}
+
 // Cartões de vídeo da roleta
 const reelTrack = document.getElementById('reelTrack');
 reelTrack.innerHTML = VIDEOS.map(src => `
     <div class="reel-card">
       <div class="video-wrap">
-        <video src="${src}" muted loop playsinline preload="metadata" controls></video>
+        <img class="video-poster" src="${posterFromCloudinary(src)}" alt="" loading="eager">
+        <video src="${src}" muted loop playsinline autoplay preload="auto" poster="${posterFromCloudinary(src)}"></video>
+        <span class="video-spinner"></span>
         <span class="play-badge">Jordane Tavares</span>
       </div>
     </div>
   `).join('');
+
+// Garante autoplay real (alguns navegadores ignoram o atributo autoplay em vídeos
+// criados via innerHTML) e esconde o spinner só quando o vídeo já está pronto para tocar.
+function primeVideo(video) {
+    const wrap = video.closest('.video-wrap');
+    const startPlayback = () => { video.play().catch(() => { }); };
+
+    if (video.readyState >= 3) { // já tem dados suficientes
+        wrap.classList.add('is-ready');
+        startPlayback();
+    } else {
+        video.addEventListener('canplay', () => {
+            wrap.classList.add('is-ready');
+            startPlayback();
+        }, { once: true });
+    }
+    video.load();
+}
+document.querySelectorAll('#reelTrack video').forEach(primeVideo);
+
+// Reforça o play sempre que o vídeo entra na tela (alguns navegadores pausam
+// vídeos fora do ecrã para poupar bateria/dados).
+const videoVisibilityObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+        const video = entry.target;
+        if (entry.isIntersecting) { video.play().catch(() => { }); }
+    });
+}, { threshold: 0.4 });
+document.querySelectorAll('#reelTrack video').forEach(v => videoVisibilityObserver.observe(v));
 
 // ---------- Reveal on scroll ----------
 const revealEls = document.querySelectorAll('.reveal');
@@ -78,8 +114,13 @@ if (anchor && firstCard) {
     const clone = firstCard.cloneNode(true);
     clone.style.width = '100%';
     const cloneVideo = clone.querySelector('video');
-    if (cloneVideo) { cloneVideo.autoplay = true; cloneVideo.muted = true; }
-    anchor.appendChild(clone);
+    if (cloneVideo) {
+        cloneVideo.muted = true;
+        anchor.appendChild(clone);
+        primeVideo(cloneVideo);
+    } else {
+        anchor.appendChild(clone);
+    }
 }
 
 // ---------- Reel controls ----------
